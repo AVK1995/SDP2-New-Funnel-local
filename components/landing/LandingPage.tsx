@@ -60,6 +60,29 @@ function VideoModal({ videoUrl, onClose }: { videoUrl: string | null; onClose: (
   useEffect(() => {
     if (!videoUrl || !contentRef.current) return;
 
+    // Direct MP4 files (e.g. DigitalOcean CDN) render in a native <video>;
+    // Vimeo URLs continue to use the iframe player below.
+    if (/\.mp4(\?|$)/i.test(videoUrl)) {
+      const video = document.createElement('video');
+      video.src = videoUrl;
+      video.controls = true;
+      video.autoplay = true;
+      video.playsInline = true;
+      video.setAttribute('playsinline', '');
+      video.setAttribute('preload', 'auto');
+
+      contentRef.current.innerHTML = '';
+      contentRef.current.appendChild(video);
+      document.body.style.overflow = 'hidden';
+      video.play?.().catch(() => { /* autoplay may be blocked; controls remain */ });
+
+      return () => {
+        video.pause();
+        if (contentRef.current) contentRef.current.innerHTML = '';
+        document.body.style.overflow = '';
+      };
+    }
+
     const sep = videoUrl.indexOf('?') > -1 ? '&' : '?';
     const src = `${videoUrl}${sep}autoplay=1&muted=0&playsinline=1&autopause=0&dnt=1`;
 
@@ -630,28 +653,28 @@ const TESTIMONIALS: Testimonial[] = [
     name: 'NITESH K.',
     role: 'IT Engineer · UK Government',
     quote: '“I started in my early 40s thinking strength training was for younger men. I was wrong. I’m fitter at 42 than at any point in my life.”',
-    videoUrl: 'https://player.vimeo.com/video/1190697770',
+    videoUrl: 'https://tgox-production-bucket.nyc3.cdn.digitaloceanspaces.com/client_funnel_videos/SDP/nitesh_testimonial.mp4%20(540p).mp4',
     thumbUrl: 'https://vumbnail.com/1190697770.jpg',
   },
   {
     name: 'KARTHIK S.',
     role: 'Sales · Travel-Heavy',
     quote: '“I always believed travel made consistency impossible. Turns out the system was the problem, not my schedule.”',
-    videoUrl: 'https://player.vimeo.com/video/1192160541',
+    videoUrl: 'https://tgox-production-bucket.nyc3.cdn.digitaloceanspaces.com/client_funnel_videos/SDP/karthik_s%20(540p).mp4',
     thumbUrl: 'https://vumbnail.com/1192160541.jpg',
   },
   {
     name: 'GAURAV J.',
     role: 'Corporate · 9-5 With Family',
     quote: '“I’d tried for years. Plans never held against work stress. With SDP, I haven’t missed sessions on vacations or wedding weeks.”',
-    videoUrl: 'https://player.vimeo.com/video/1190697899',
+    videoUrl: 'https://tgox-production-bucket.nyc3.cdn.digitaloceanspaces.com/client_funnel_videos/SDP/gaurav_(540p).mp4',
     thumbUrl: 'https://vumbnail.com/1190697899.jpg',
   },
   {
     name: 'PREM G.',
     role: 'Software Industry',
     quote: '“My doctor told me to stop training because of my cervical issues. SDP built a structure around the injuries. I’m stronger now than before they happened.”',
-    videoUrl: 'https://player.vimeo.com/video/1192143684',
+    videoUrl: 'https://tgox-production-bucket.nyc3.cdn.digitaloceanspaces.com/client_funnel_videos/SDP/pem_g_testimonial_v1%20(1080p).mp4',
     thumbUrl: 'https://vumbnail.com/1192143684.jpg',
   },
   {
@@ -792,7 +815,13 @@ function TestimonialCarousel() {
       setTimeout(() => { if (!car.matches(':hover')) state.paused = false; }, 50);
     };
     const guardClick = (e: MouseEvent) => {
-      if (dragMoved > 6) { e.stopPropagation(); e.preventDefault(); dragMoved = 0; }
+      if (dragMoved > 6) { e.stopPropagation(); e.preventDefault(); dragMoved = 0; return; }
+      // Delegated open: works for both the original set AND the cloned set
+      // (the clone is a raw cloneNode with no React onClick handlers, so the
+      // native listener is what makes cloned play buttons tappable on mobile).
+      const trigger = (e.target as HTMLElement)?.closest?.('.sdp-tslide-video[data-video-url]') as HTMLElement | null;
+      const url = trigger?.getAttribute('data-video-url');
+      if (url) setActiveVideo(url);
     };
 
     car.addEventListener('mouseenter', onEnter);
@@ -833,7 +862,7 @@ function TestimonialCarousel() {
               <article key={idx} className="sdp-tslide">
                 <div
                   className="sdp-tslide-video has-video"
-                  onClick={() => setActiveVideo(t.videoUrl)}
+                  data-video-url={t.videoUrl}
                 >
                   <div className="sdp-tslide-vthumb" style={{ backgroundImage: `url("${t.thumbUrl}")` }} />
                   <div className="sdp-tslide-play">
