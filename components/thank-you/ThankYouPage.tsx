@@ -1,25 +1,67 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import Player from '@vimeo/player';
 import { useScrollReveal } from '@/components/shared/useScrollReveal';
 import { useConversionPush } from '@/components/shared/useConversionPush';
 import { reapplyMamFromCookie } from '@/lib/analytics';
 
-const TY_VIDEO_URL =
-  'https://tgox-production-bucket.nyc3.cdn.digitaloceanspaces.com/client_funnel_videos/SDP/sdp_thank_you_final_video_02.mp4_v1%20(1080p).mp4';
+const TY_VIDEO_ID = 1209854794;
+const TY_VIDEO_THUMB = '/vimeo-thumbs/1209854794.jpg';
 
 function VSLVideo() {
-  const videoRef = useRef<HTMLVideoElement>(null);
+  const hostRef = useRef<HTMLDivElement>(null);
+  const playerRef = useRef<Player | null>(null);
   const [playing, setPlaying] = useState(false);
+
+  // See LandingPage VSLVideo: pre-boot the player, then play() synchronously
+  // inside the click so playback starts instantly AND with sound (no muting).
+  //
+  // Never pass `dnt: true` here — it disables Vimeo session analytics, which
+  // reports impressions but zero views and zero watch time.
+  function ensurePlayer(): Player | null {
+    if (playerRef.current || !hostRef.current) return playerRef.current;
+    const player = new Player(hostRef.current, {
+      id: TY_VIDEO_ID,
+      autoplay: false,
+      muted: false,
+      playsinline: true,
+      responsive: false,
+    });
+    player.on('play', () => setPlaying(true));
+    playerRef.current = player;
+    return player;
+  }
+
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    const io = new IntersectionObserver(
+      entries => {
+        if (entries.some(e => e.isIntersecting)) {
+          ensurePlayer();
+          io.disconnect();
+        }
+      },
+      { rootMargin: '300px' }
+    );
+    io.observe(host);
+    return () => {
+      io.disconnect();
+      playerRef.current?.destroy().catch(() => {});
+      playerRef.current = null;
+    };
+  }, []);
 
   function handlePlay() {
     if (playing) return;
-    const v = videoRef.current;
-    if (!v) return;
-    // Synchronous play() inside the click gesture → starts with sound.
-    v.muted = false;
-    v.volume = 1;
-    v.play().then(() => setPlaying(true)).catch(() => setPlaying(true));
+    const player = ensurePlayer();
+    if (!player) return;
+    player.setVolume(1).catch(() => {});
+    player
+      .play()
+      .then(() => setPlaying(true))
+      .catch(() => setPlaying(true));
   }
 
   return (
@@ -38,23 +80,16 @@ function VSLVideo() {
             }
           }}
         >
-          <div className="sdp-video-host">
-            <video
-              ref={videoRef}
-              src={TY_VIDEO_URL}
-              preload="metadata"
-              playsInline
-              controls={playing}
-              controlsList="nodownload"
-              onPlay={() => setPlaying(true)}
-            />
-          </div>
+          <div ref={hostRef} className="sdp-video-host" />
           {!playing && (
-            <div className="sdp-play">
-              <svg viewBox="0 0 24 24" fill="currentColor">
-                <path d="M8 5v14l11-7z" />
-              </svg>
-            </div>
+            <>
+              <div className="sdp-video-thumb on" style={{ backgroundImage: `url("${TY_VIDEO_THUMB}")` }} />
+              <div className="sdp-play">
+                <svg viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M8 5v14l11-7z" />
+                </svg>
+              </div>
+            </>
           )}
         </div>
       </div>
