@@ -73,5 +73,6 @@ declare global {
   interface Window {
     Razorpay: new (options: RazorpayOptions) => RazorpayInstance;
     fbq?: (...args: unknown[]) => void;
+    gtag?: (...args: unknown[]) => void;
   }
 }

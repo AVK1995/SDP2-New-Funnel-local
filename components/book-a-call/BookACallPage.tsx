@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useScrollReveal } from '@/components/shared/useScrollReveal';
 import { reapplyMamFromCookie } from '@/lib/analytics';
+import { trackGa4EventOnce } from '@/lib/ga4';
 
 /* ============================================================
    Helpers
@@ -878,6 +879,19 @@ export default function BookACallPage() {
   // PageView ties to the buyer (belt-and-braces with the inline pixel script).
   useEffect(() => {
     reapplyMamFromCookie();
+  }, []);
+
+  // Booking happens inside the Calendly iframe, so there is no button of ours
+  // to attach to — listen for the embed's postMessage instead. This fires on an
+  // actual scheduled booking, not merely on opening the widget.
+  useEffect(() => {
+    function handleMessage(e: MessageEvent) {
+      if (!e.origin.endsWith('calendly.com')) return;
+      if (e.data?.event !== 'calendly.event_scheduled') return;
+      trackGa4EventOnce('book_call');
+    }
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
   }, []);
 
   useEffect(() => {

@@ -7,10 +7,20 @@ import Player from '@vimeo/player';
 import { captureUtm, decorateHref } from '@/lib/utm';
 import { useScrollReveal } from '@/components/shared/useScrollReveal';
 import AnimatedCounter from '@/components/shared/AnimatedCounter';
+import { fireAddToCartOnce } from '@/lib/meta-client';
+import { trackGa4EventOnce } from '@/lib/ga4';
 
 /* ============================================================
    Shared building blocks
    ============================================================ */
+
+/* Every landing CTA that advances to checkout fires the two intent
+   events, each deduped once-per-browser inside its own helper.
+   Fire-and-forget — the anchor navigates regardless. */
+function handleCtaClick() {
+  fireAddToCartOnce();
+  trackGa4EventOnce('add_to_cart');
+}
 
 function SdpCta({
   delayStyleVar,
@@ -38,7 +48,7 @@ function SdpCta({
       {...(reveal ? { 'data-sdp-reveal': '' } : {})}
       style={wrapStyle}
     >
-      <a href={href} className="sdp-cta">
+      <a href={href} className="sdp-cta" onClick={handleCtaClick}>
         <span className="cta-top">
           <span className="cta-d">Click Here To Get Your Personalised Diagnosis + Fitness Roadmap</span>
           <span className="cta-m">Click Here To Get Your Personalised Diagnosis + Fitness Roadmap</span>
@@ -363,7 +373,13 @@ function VSLVideo() {
       playsinline: true,
       responsive: false,
     });
-    player.on('play', () => setPlaying(true));
+    player.on('play', () => {
+      setPlaying(true);
+      // Real play signal, not a thumbnail click — a click that never loads
+      // isn't a play. Scoped to the hero VSL: testimonials use VideoModal
+      // and the thank-you video has its own player.
+      trackGa4EventOnce('video_play');
+    });
     playerRef.current = player;
     return player;
   }
@@ -1735,7 +1751,7 @@ function StickyBottomStrip() {
             </div>
           </div>
         </div>
-        <a href={href} className="sdp-cta">
+        <a href={href} className="sdp-cta" onClick={handleCtaClick}>
           <span className="cta-top">
             <span className="sdp-stuck-cta-text">
               <span>Click Here To Get Your Personalised Diagnosis</span>

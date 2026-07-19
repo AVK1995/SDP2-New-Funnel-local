@@ -7,6 +7,8 @@ import { COUNTRIES } from '@/lib/countries';
 import { COUPONS, ORIGINAL_PRICE_INR, PRICE_INR, fmtINR, type Coupon } from '@/lib/pricing';
 import { captureUtm, restoreUtm } from '@/lib/utm';
 import { validateFields, type FormErrors, type FormFields } from '@/lib/validation';
+import { fireInitiateCheckoutOnce } from '@/lib/meta-client';
+import { trackGa4EventOnce } from '@/lib/ga4';
 import type { RazorpayFailureResponse, RazorpayResponse } from '@/lib/types';
 
 /* ============================================================
@@ -391,6 +393,12 @@ export default function CheckoutForm() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
 
+    // GA4 fires on the FIRST pay-button click regardless of validation — the
+    // signal is "did they attempt to pay". A half-filled form that bounces off
+    // validation still counts. (The Meta ic_event below is the stricter
+    // validated-only signal and fires further down.)
+    trackGa4EventOnce('initiate_checkout');
+
     setTouched({ firstName: true, lastName: true, email: true, city: true, phone: true });
     const allErrors = validateFields(fields, countryCode);
     setErrors(allErrors);
@@ -406,6 +414,22 @@ export default function CheckoutForm() {
     const couponCode = appliedCoupon?.code;
 
     try {
+      // Meta ic_event: form is filled and validated, and the Razorpay modal is
+      // about to open. Fires immediately before create-order, in the same try.
+      // The free-coupon QA path is excluded — internal tests shouldn't pollute
+      // Meta. Awaited but never blocking: the helper swallows its own errors.
+      if (!isBypass) {
+        await fireInitiateCheckoutOnce({
+          firstName:   fields.firstName,
+          lastName:    fields.lastName,
+          email:       fields.email,
+          phone:       fields.phone,
+          city:        fields.city,
+          countryCode: selectedCountry.code,
+          dialCode:    selectedCountry.dial,
+        });
+      }
+
       const orderRes = await fetch('/api/razorpay/create-order', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
